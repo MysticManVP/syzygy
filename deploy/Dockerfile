@@ -1,5 +1,5 @@
 # Built by .github/workflows/server-image.yml and pushed to ghcr.io. Local build from the repo root:
-#   docker build -f deploy/Dockerfile -t ghcr.io/vijaypenmetsa2/syzygy:latest .
+#   docker build -f deploy/Dockerfile -t ghcr.io/mysticmanvp/syzygy:latest .
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG TARGETARCH
 WORKDIR /src

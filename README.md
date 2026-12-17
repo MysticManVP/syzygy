@@ -4,8 +4,8 @@
 
 **Your OneDrive and Google Drive in File Explorer — signed in once on your own server, files straight from the cloud.**
 
-[![CI](https://github.com/vijaypenmetsa2/syzygy/actions/workflows/ci.yml/badge.svg)](https://github.com/vijaypenmetsa2/syzygy/actions/workflows/ci.yml)
-[![Server image](https://github.com/vijaypenmetsa2/syzygy/actions/workflows/server-image.yml/badge.svg)](https://github.com/vijaypenmetsa2/syzygy/actions/workflows/server-image.yml)
+[![CI](https://github.com/MysticManVP/syzygy/actions/workflows/ci.yml/badge.svg)](https://github.com/MysticManVP/syzygy/actions/workflows/ci.yml)
+[![Server image](https://github.com/MysticManVP/syzygy/actions/workflows/server-image.yml/badge.svg)](https://github.com/MysticManVP/syzygy/actions/workflows/server-image.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512bd4.svg)](https://dotnet.microsoft.com/)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078d4.svg)](#client)
@@ -75,12 +75,12 @@ The server is reached over [Tailscale](https://tailscale.com/), which encrypts t
    sudo mkdir -p /srv/syzygy-mirror && sudo chown -R 1654:1654 /srv/syzygy-mirror   # container runs as uid 1654
    docker compose up -d
    ```
-   The public image `ghcr.io/vijaypenmetsa2/syzygy:latest` (amd64 and arm64) is built by GitHub Actions on every relevant push to `main`.
+   The public image `ghcr.io/mysticmanvp/syzygy:latest` (amd64 and arm64) is built by GitHub Actions on every relevant push to `main`.
 3. Open `http://<server>:8787` from any device on your tailnet and sign in with `SYZYGY_ADMIN_PASSWORD`.
 
 ### Client
 
-1. Download **[SyzygySetup.exe](https://github.com/vijaypenmetsa2/syzygy/releases/latest/download/SyzygySetup.exe)** from the latest release and run it. No admin prompt: it installs per user to `%LOCALAPPDATA%\Programs\Syzygy` and starts Syzygy. Running a newer setup upgrades in place. Windows 10 1809 or later, x64.
+1. Download **[SyzygySetup.exe](https://github.com/MysticManVP/syzygy/releases/latest/download/SyzygySetup.exe)** from the latest release and run it. No admin prompt: it installs per user to `%LOCALAPPDATA%\Programs\Syzygy` and starts Syzygy. Running a newer setup upgrades in place. Windows 10 1809 or later, x64.
    - SmartScreen may warn because the installer is not code-signed: choose **More info**, then **Run anyway**.
    - Building from source instead: run `powershell -File publish-client.ps1` (add `-Installer` to also compile the setup with Inno Setup 6). It installs the exe to the same folder; quit Syzygy from the tray before updating.
 2. The status window opens on first run. Enter the server URL and a pairing code from the web UI, and pair. Plain `http://` is accepted silently only for localhost and Tailscale addresses (`*.ts.net`, `100.64.0.0/10`); anything else asks you to confirm, because the device token would travel unencrypted.

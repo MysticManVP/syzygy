@@ -101,7 +101,7 @@ Notes: Syzygy remembers the trusted fingerprint with the job and afterwards acce
 
 ## 5. Deploy with Dockhand
 
-GitHub builds the server image automatically on every push (`ghcr.io/vijaypenmetsa2/syzygy:latest`), so Dockhand only has to pull it. No repo access or build step is needed.
+GitHub builds the server image automatically on every push (`ghcr.io/mysticmanvp/syzygy:latest`), so Dockhand only has to pull it. No repo access or build step is needed.
 
 1. **Let Dockhand pull the image.** The repo and image are public, so you normally need no registry login: skip to the next step. Only if the package is private, create a token: on GitHub go to **Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic)**, tick only **read:packages**, and copy the token. (Fine-grained tokens don't work with the container registry.) In Dockhand, add a registry: **URL** `ghcr.io`, **username** your GitHub username, **password** the token.
    The image contains only the compiled server, no secrets. If the package is private you need a `read:packages` token; to make it public: GitHub → your profile → **Packages** → `syzygy` → **Package settings** → **Change visibility** → Public.
