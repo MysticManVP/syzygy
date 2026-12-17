@@ -35,7 +35,7 @@ body:
     attributes:
       label: Versions and OS
       description: Windows version, Syzygy client build, server image tag or commit, Docker host OS.
-      placeholder: Windows 11 23H2, ghcr.io/vijaypenmetsa2/syzygy:latest
+      placeholder: Windows 11 23H2, ghcr.io/mysticmanvp/syzygy:latest
     validations:
       required: true
   - type: textarea

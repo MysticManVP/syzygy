@@ -5,7 +5,7 @@ Syzygy holds sign-in tokens with full access to your cloud drives, so security r
 ## Reporting a vulnerability
 
 Please **do not open a public issue**. Report it privately through GitHub:
-**Security → Report a vulnerability** on this repository ([direct link](https://github.com/vijaypenmetsa2/syzygy/security/advisories/new)).
+**Security → Report a vulnerability** on this repository ([direct link](https://github.com/MysticManVP/syzygy/security/advisories/new)).
 
 Include what you found, how to reproduce it, and the impact you expect. You'll get a reply as soon as possible.
 
