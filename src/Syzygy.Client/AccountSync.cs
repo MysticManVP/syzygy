@@ -342,14 +342,16 @@ public sealed class AccountSync(SyncEngine engine, AccountInfo info, ICloudDrive
         for (var i = 0; i < batch.Count; i++)
         {
             var w = batch[i];
+            var row = w.Row;
             if (results[i].Succeeded) ok++;
             else if ((int)results[i] != unchecked((int)0x800700B7)) // ALREADY_EXISTS: adopt what is there
             {
                 Retry(w.Item, $"create failed 0x{(int)results[i]:X8}");
                 continue;
             }
+            else row = Pure.Adopt(row, IsOwnPlaceholder(row) && UpdateContent(Full(row.RelPath), row, w.Item)); // fails on local edits
             // An existing row at a different path (missing on disk, or moved while absent) is replaced.
-            Put(w.Row, dirty);
+            Put(row, dirty);
             if (pinnedParent) PinAndHydrate(Full(w.Row.RelPath), w.Row.IsFolder);
         }
         return ok;
@@ -385,6 +387,17 @@ public sealed class AccountSync(SyncEngine engine, AccountInfo info, ICloudDrive
         }
         if (row != _items[row.CloudId]) Put(row, dirty);
         return (moved, updated);
+    }
+
+    bool IsOwnPlaceholder(ItemRow row)
+    {
+        if (row.IsFolder || row.IsNative) return false;
+        try
+        {
+            var path = Full(row.RelPath);
+            return Cf.IsPlaceholder(path, File.GetAttributes(path)) && Cf.ReadIdentity(path) is { } id && id.AccountId == Info.Id && id.CloudId == row.CloudId;
+        }
+        catch (Exception ex) { Log.Warn($"{Label}: could not inspect {row.RelPath}: {ex.Message}"); return false; }
     }
 
     bool UpdateContent(string path, ItemRow row, CloudItem item)

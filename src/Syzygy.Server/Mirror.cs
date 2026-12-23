@@ -209,7 +209,7 @@ public sealed class Mirror(Db db)
     /// <summary>Makes a cloud name safe as one path segment on Linux and Windows/SMB.</summary>
     public static string Clean(string name)
     {
-        var s = new string(name.Select(c => c < 32 || "/\\<>:\"|?*".Contains(c) ? '_' : c).ToArray()).TrimEnd('.', ' ');
+        var s = new string(name.Select(c => char.IsControl(c) || "/\\<>:\"|?*".Contains(c) ? '_' : c).ToArray()).TrimEnd('.', ' ');
         return s.Length == 0 ? "_" : s;
     }
 }

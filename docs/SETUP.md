@@ -132,9 +132,9 @@ Dockhand's menus may be named slightly differently in your version.
 | `MIRROR_HOST_PATH` | Only for the "Server folder" mirror destination (not needed for FTPS). Folder on the server machine that the mirror writes into. It appears as `/mirror` in the container once the volume line in the compose file is enabled. Must be writable by uid 1654. |
 | `SYZYGY_MIRROR_ROOT` | Optional. Server-folder mirror paths entered in the UI must be inside this folder. Default `/mirror`. |
 | `SYZYGY_ALLOWED_HOSTS` | Optional. Comma-separated extra hostnames accepted in the `Host` header. IP addresses, `localhost` and `*.ts.net` are always accepted; anything else gets 400 (DNS-rebinding protection). |
-| `SYZYGY_KEYS_DIR` | Optional hardening. Where the encryption keys are stored (default `{SYZYGY_DATA}/keys`). Put them on a separate mount so a copy of the database alone cannot decrypt the refresh tokens. |
+| `SYZYGY_KEYS_DIR` | Where the encryption keys are stored. The compose file uses `/keys`, a volume of its own, so a copy of the database alone cannot decrypt the refresh tokens. Without it they are in `{SYZYGY_DATA}/keys`. |
 
-The database and encryption keys are kept in the Docker named volume `syzygy-data`, so they survive restarts and redeploys.
+The database is kept in the Docker named volume `syzygy-data` and the encryption keys in `syzygy-keys`, so they survive restarts and redeploys. A backup needs both, stored apart. If you update an older compose file, the keys move by themselves on the first start; after that, don't go back to the old file, or every account has to sign in again.
 
 Keep your notes file private. Anyone with `GOOGLE_CLIENT_SECRET` can act as your Google app.
 
@@ -148,4 +148,4 @@ Removing an account in Syzygy does not revoke Syzygy's access at the provider. I
 - **Google sign-in stops after 7 days.** The Google app is not published. Set it to **In production** (section 2, step 4), then add the account again.
 - **"Missing required environment variable(s)" in the logs.** Set the variables named in the message (at minimum `SYZYGY_ADMIN_PASSWORD`), then redeploy.
 - **Can't reach port 8787.** Check that `BIND_ADDRESS` is the server's Tailscale IP (`tailscale ip -4`), that the server and your device are both on the tailnet, and that you're using `http://` and port `:8787`.
-- **Container won't start after a reboot ("cannot assign requested address").** Docker started before Tailscale had its IP. Restart the stack once Tailscale is up, or or bind to a different address and block port 8787 from your LAN with your firewall.
+- **Container won't start after a reboot ("cannot assign requested address").** Docker started before Tailscale had its IP. Restart the stack once Tailscale is up. Don't bind to `0.0.0.0` instead: ports published by Docker bypass `ufw` and most other firewall rules, so your whole LAN could reach the page over plain http.

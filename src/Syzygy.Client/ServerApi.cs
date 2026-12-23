@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Net.NetworkInformation;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Syzygy.Core;
@@ -27,10 +28,17 @@ public sealed class ServerApi(HttpClient http, string baseUrl, string deviceToke
     // The shared HttpClient has no timeout of its own (downloads), so every server call carries one. Bodies are buffered inside it.
     static async Task<HttpResponseMessage> SendAsync(HttpClient http, HttpRequestMessage req, CancellationToken ct)
     {
+        // On another network anyone could answer for a tailnet address and collect the device token.
+        if (Pure.NeedsTailscale(req.RequestUri!) && !TailscaleIsUp())
+            throw new InvalidOperationException("Tailscale is not connected on this PC. Connect it to reach the server.");
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(CallTimeout);
         return await http.SendAsync(req, cts.Token);
     }
+
+    static bool TailscaleIsUp() => NetworkInterface.GetAllNetworkInterfaces().Any(n =>
+        n.OperationalStatus == OperationalStatus.Up
+        && (n.Name.Contains("Tailscale", StringComparison.OrdinalIgnoreCase) || n.Description.Contains("Tailscale", StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>Exchanges a pairing code for a device token. Static: used before we have a token.</summary>
     public static async Task<string> PairAsync(HttpClient http, string serverUrl, string code, CancellationToken ct)

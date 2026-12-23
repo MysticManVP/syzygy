@@ -27,6 +27,8 @@ public static class WriteRules
     public static readonly TimeSpan BusyRetry = TimeSpan.FromMilliseconds(500);
     /// <summary>A file still held open for writing after this long (Excel keeps workbooks open) is uploaded anyway.</summary>
     public static readonly TimeSpan BusyGrace = TimeSpan.FromSeconds(20);
+    /// <summary>How long a local delete may take to finish before it counts as failed.</summary>
+    public static readonly TimeSpan DeleteGrace = TimeSpan.FromSeconds(10);
 
     public static bool IsIgnored(string name, FileAttributes attrs = 0) =>
         name.StartsWith("~$") || name.StartsWith(".~lock.") || name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)

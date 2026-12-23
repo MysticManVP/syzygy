@@ -20,5 +20,5 @@ Include what you found, how to reproduce it, and the impact you expect. You'll g
 
 - Set `BIND_ADDRESS` to the server's Tailscale IP so port 8787 is not reachable from your LAN.
 - Use a long random `SYZYGY_ADMIN_PASSWORD` (at least 12 characters is enforced).
-- Treat the `syzygy-data` volume as secret: it holds the encrypted refresh tokens and their keys. Use `SYZYGY_KEYS_DIR` to keep the keys on a separate mount.
+- Treat the `syzygy-data` and `syzygy-keys` volumes as secret, and keep their backups apart: the first holds the encrypted refresh tokens, the second the keys to them. Setups made with an older compose file keep both in `syzygy-data` until you add the `syzygy-keys` volume and `SYZYGY_KEYS_DIR`.
 - If you think the server was compromised, revoke Syzygy's access at account.microsoft.com and myaccount.google.com (Security → third-party apps), not only in the Syzygy UI.

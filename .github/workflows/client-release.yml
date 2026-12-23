@@ -19,9 +19,10 @@ jobs:
       INPUT_VERSION: ${{ inputs.version }}
       REF_NAME: ${{ github.ref_name }}
       EVENT: ${{ github.event_name }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false # build tools must not be able to read the token
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -52,6 +53,8 @@ jobs:
 
       - name: Create or update release
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "v$env:VERSION"
           gh release view $tag *> $null

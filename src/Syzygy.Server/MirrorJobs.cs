@@ -54,7 +54,7 @@ public sealed class MirrorJobs(Db db, IDataProtectionProvider? dp = null)
         Save(accountId, intervalMinutes, enabled, "local", targetPath, null, null, null);
 
     /// <summary>
-    /// Changing the destination clears the cursor and item map. <paramref name="newPassword"/> null/empty keeps the saved one.
+    /// Changing the destination clears the cursor and item map. <paramref name="newPassword"/> null/empty keeps the saved one, unless the server changed.
     /// The pinned certificate is kept only while host/port/TLS mode are unchanged, unless <paramref name="trustFingerprint"/> sets it.
     /// </summary>
     public void Save(string accountId, int intervalMinutes, bool enabled, string destKind, string targetPath,
@@ -67,6 +67,7 @@ public sealed class MirrorJobs(Db db, IDataProtectionProvider? dp = null)
             : old.TargetPath != targetPath));
         var cert = trustFingerprint ?? (old?.Ftps is { } o && ftps is not null && o.Host.Equals(ftps.Host, StringComparison.OrdinalIgnoreCase) && o.Port == ftps.Port && o.Implicit == ftps.Implicit ? o.CertSha256 : null);
         var enc = string.IsNullOrEmpty(newPassword) ? null : _p.Protect(newPassword);
+        var keepPw = ftps?.SameServer(old?.Ftps) == true;
 
         IEnumerable<(string, (string, object?)[])> Stmts()
         {
@@ -81,9 +82,9 @@ public sealed class MirrorJobs(Db db, IDataProtectionProvider? dp = null)
             if (ftp)
                 yield return ("""
                     UPDATE mirror_jobs SET ftp_host=$h, ftp_port=$po, ftp_user=$u, ftp_folder=$f, ftp_tls=$t, ftp_cert_sha256=$c,
-                      ftp_password_enc = COALESCE($pw, ftp_password_enc) WHERE account_id=$a
+                      ftp_password_enc = CASE WHEN $pw IS NULL AND $keep=1 THEN ftp_password_enc ELSE $pw END WHERE account_id=$a
                     """, [("$a", accountId), ("$h", ftps!.Host), ("$po", ftps.Port), ("$u", ftps.User), ("$f", ftps.Folder),
-                          ("$t", ftps.Implicit ? "implicit" : "explicit"), ("$c", cert), ("$pw", enc)]);
+                          ("$t", ftps.Implicit ? "implicit" : "explicit"), ("$c", cert), ("$pw", enc), ("$keep", keepPw ? 1 : 0)]);
         }
         db.Transaction(Stmts());
     }

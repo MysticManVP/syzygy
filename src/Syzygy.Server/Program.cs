@@ -24,10 +24,11 @@ if (builder.Configuration["ASPNETCORE_URLS"] is null) builder.WebHost.UseUrls("h
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 64 * 1024); // every legitimate body here is tiny
 
 var db = new Db(cfg.DataDir);
+KeyFolder.MoveOldKeys(cfg);
 builder.Services.AddSingleton(cfg).AddSingleton(db);
 builder.Services.AddDataProtection()
     .SetApplicationName("Syzygy")
-    .PersistKeysToFileSystem(new DirectoryInfo(cfg.KeysDir ?? Path.Combine(cfg.DataDir, "keys")));
+    .PersistKeysToFileSystem(new DirectoryInfo(cfg.KeysDir ?? KeyFolder.Default(cfg)));
 builder.Services.AddSingleton<Accounts>().AddSingleton<Devices>().AddSingleton<MirrorJobs>().AddSingleton<MirrorProgress>();
 builder.Services.AddSingleton(sp => new OAuthClient(cfg, new HttpClient()));
 builder.Services.AddSingleton<TokenService>().AddSingleton<DeviceFlows>().AddSingleton<Mirror>().AddHostedService<MirrorWorker>();
@@ -62,7 +63,7 @@ app.Use(async (c, next) =>
     h.XFrameOptions = "DENY";
     h.XContentTypeOptions = "nosniff";
     h["Referrer-Policy"] = "no-referrer";
-    h.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+    h.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
     await next();
 });
 app.UseAuthentication();
@@ -228,8 +229,8 @@ IResult SaveMirror(HttpContext c, bool trust)
         fp = CertPolicy.Normalize(c.Request.Form["trustFp"]);
         if (fp.Length != 64 || spec.Ftps is null) return Home(c, msg: "Nothing to trust. Run Test connection first.", draft: d);
     }
-    if (spec.Ftps is not null && spec.NewPassword is null && jobs.Get(d.AccountId) is not { HasPassword: true } && !trust)
-        return Home(c, msg: "Enter the FTPS password.", draft: d);
+    if (spec.Ftps is not null && spec.NewPassword is null && !trust && jobs.Get(d.AccountId) is var had && !(had is { HasPassword: true } && spec.Ftps.SameServer(had.Ftps)))
+        return Home(c, msg: had is { HasPassword: true } ? "The server changed, so enter the FTPS password again." : "Enter the FTPS password.", draft: d);
     jobs.Save(d.AccountId, spec.Minutes, spec.Enabled, spec.Kind, spec.TargetPath, spec.Ftps, spec.NewPassword, fp);
     return Home(c, msg: trust ? (spec.NewPassword is null && jobs.Get(d.AccountId) is not { HasPassword: true } ? "Certificate trusted and saved. Enter the password and save." : "Certificate trusted and saved. You can test the connection again.") : "Mirror job saved.");
 }
@@ -244,7 +245,7 @@ admin.MapPost("/mirror/test", async (HttpContext c) =>
     var saved = jobs.Get(d.AccountId);
     // A pinned certificate only applies while host, port and TLS mode are unchanged.
     var pin = saved?.Ftps is { } o && o.Host.Equals(ftps.Host, StringComparison.OrdinalIgnoreCase) && o.Port == ftps.Port && o.Implicit == ftps.Implicit ? o.CertSha256 : null;
-    var pw = spec.NewPassword ?? jobs.GetFtpPassword(d.AccountId);
+    var pw = spec.NewPassword ?? (ftps.SameServer(saved?.Ftps) ? jobs.GetFtpPassword(d.AccountId) : null); // never sent to a different server
     if (pw is null) return Home(c, msg: "Enter the FTPS password to test the connection.", draft: d);
     using var cts = CancellationTokenSource.CreateLinkedTokenSource(c.RequestAborted);
     cts.CancelAfter(TimeSpan.FromSeconds(45));

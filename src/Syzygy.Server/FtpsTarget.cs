@@ -10,7 +10,11 @@ using FluentFTP.Exceptions;
 
 namespace Syzygy.Server;
 
-public sealed record FtpsSettings(string Host, int Port, string User, string Folder, bool Implicit, string? CertSha256 = null);
+public sealed record FtpsSettings(string Host, int Port, string User, string Folder, bool Implicit, string? CertSha256 = null)
+{
+    /// <summary>A saved password may only ever go to the server it was typed for.</summary>
+    public bool SameServer(FtpsSettings? o) => o is not null && o.Port == Port && o.Host.Equals(Host, StringComparison.OrdinalIgnoreCase);
+}
 
 /// <summary>Remote path rules. The remote folder is the root; nothing a cloud name can say gets out of it.</summary>
 public static class FtpsPaths
@@ -36,6 +40,9 @@ public static class FtpsPaths
                 throw new IOException($"Invalid remote path: {rel}");
         return root == "/" ? "/" + rel : root + "/" + rel;
     }
+
+    /// <summary>On servers that ignore case (Windows) both names are the same item, so "replace the target" would delete the source.</summary>
+    public static bool IsCaseOnlyRename(string src, string dest) => src != dest && src.Equals(dest, StringComparison.OrdinalIgnoreCase);
 
     public static string ParentOf(string path) { var i = path.LastIndexOf('/'); return i <= 0 ? (path.StartsWith('/') ? "/" : "") : path[..i]; }
 }
@@ -298,7 +305,19 @@ public sealed class FtpsTarget : IMirrorTarget
         await EnsureDirAsync(destRel.Contains('/') ? destRel[..destRel.LastIndexOf('/')] : "", false, ct);
         await Do(async c =>
         {
-            if (isFolder) { if (await c.DirectoryExists(src, ct)) await c.MoveDirectory(src, dest, FtpRemoteExists.Overwrite, ct); }
+            if (FtpsPaths.IsCaseOnlyRename(src, dest))
+            {
+                // Through a temporary name. A run that stopped halfway finds that name again and finishes the job.
+                var tmp = src + ".syzygy-tmp";
+                Task<bool> Exists(string p) => isFolder ? c.DirectoryExists(p, ct) : c.FileExists(p, ct);
+                if (!await Exists(tmp))
+                {
+                    if (!await Exists(src)) return;
+                    await c.Rename(src, tmp, ct);
+                }
+                await c.Rename(tmp, dest, ct);
+            }
+            else if (isFolder) { if (await c.DirectoryExists(src, ct)) await c.MoveDirectory(src, dest, FtpRemoteExists.Overwrite, ct); }
             else if (await c.FileExists(src, ct)) await c.MoveFile(src, dest, FtpRemoteExists.Overwrite, ct);
         }, ct);
         _dirs.Clear();

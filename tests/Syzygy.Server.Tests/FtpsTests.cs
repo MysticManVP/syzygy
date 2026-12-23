@@ -241,6 +241,53 @@ public class MirrorTargetTests : IDisposable
         Assert.Equal("pw", _jobs.GetFtpPassword("acc")); // kept when none typed
     }
 
+    [Theory]
+    [InlineData("evil", 21)]
+    [InlineData("nas", 2121)]
+    public void SavedPassword_IsForgotten_WhenTheServerChanges(string host, int port)
+    {
+        _jobs.Save("acc", 5, true, "ftps", "", new FtpsSettings("NAS", 21, "u", "/B", false), null, null);
+        Assert.Equal("pw", _jobs.GetFtpPassword("acc"));
+        _jobs.Save("acc", 5, true, "ftps", "", new FtpsSettings(host, port, "u", "/B", false), null, null);
+        Assert.Null(_jobs.GetFtpPassword("acc"));
+        Assert.False(_jobs.Get("acc")!.HasPassword);
+        _jobs.Save("acc", 5, true, "ftps", "", new FtpsSettings(host, port, "u", "/B", false), "new", null);
+        Assert.Equal("new", _jobs.GetFtpPassword("acc"));
+    }
+
+    [Fact]
+    public void CaseOnlyRename_IsRecognised()
+    {
+        Assert.True(FtpsPaths.IsCaseOnlyRename("/B/photos", "/B/Photos"));
+        Assert.False(FtpsPaths.IsCaseOnlyRename("/B/photos", "/B/photos"));
+        Assert.False(FtpsPaths.IsCaseOnlyRename("/B/photos", "/B/photos2"));
+    }
+
+    [Fact]
+    public void CleanedNames_AreAlwaysAcceptedAsRemotePaths()
+    {
+        for (var ch = '\0'; ch < 0x250; ch++) FtpsPaths.Combine("/B", Mirror.Clean($"a{ch}b"));
+    }
+
+    [Fact]
+    public void Keys_MoveOnce_ToTheSeparateFolder()
+    {
+        var data = Path.Combine(_dir, "k"); var old = Path.Combine(data, "keys"); var dest = Path.Combine(_dir, "separate");
+        Directory.CreateDirectory(old);
+        File.WriteAllText(Path.Combine(old, "key-1.xml"), "one");
+        KeyFolder.MoveOldKeys(new Config(new string('x', 12), null, null, data));
+        Assert.True(File.Exists(Path.Combine(old, "key-1.xml"))); // no separate folder configured: nothing moves
+        var cfg = new Config(new string('x', 12), null, null, data, KeysDir: dest);
+        KeyFolder.MoveOldKeys(cfg);
+        Assert.Equal("one", File.ReadAllText(Path.Combine(dest, "key-1.xml")));
+        Assert.False(File.Exists(Path.Combine(old, "key-1.xml")));
+        // a folder that already has other keys is left alone, and so are the old ones
+        File.WriteAllText(Path.Combine(old, "key-2.xml"), "two");
+        KeyFolder.MoveOldKeys(cfg);
+        Assert.True(File.Exists(Path.Combine(old, "key-2.xml")));
+        Assert.False(File.Exists(Path.Combine(dest, "key-2.xml")));
+    }
+
     [Fact]
     public void Pin_SurvivesUnrelatedSave_ButNotHostChange()
     {

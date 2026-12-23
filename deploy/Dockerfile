@@ -11,8 +11,8 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 COPY --from=build /app .
 ENV SYZYGY_DATA=/data
-# The aspnet image ships a non-root "app" user; it must own the data folder.
-RUN mkdir -p /data && chown app:app /data
+# The aspnet image ships a non-root "app" user; it must own the data and key folders.
+RUN mkdir -p /data /keys && chown app:app /data /keys
 VOLUME /data
 EXPOSE 8080
 USER app

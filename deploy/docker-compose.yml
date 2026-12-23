@@ -17,14 +17,18 @@ services:
       # Optional; empty means the server default.
       SYZYGY_MIRROR_ROOT: ${SYZYGY_MIRROR_ROOT:-}
       SYZYGY_ALLOWED_HOSTS: ${SYZYGY_ALLOWED_HOSTS:-}
-      SYZYGY_KEYS_DIR: ${SYZYGY_KEYS_DIR:-}
+      SYZYGY_KEYS_DIR: ${SYZYGY_KEYS_DIR:-/keys}
     volumes:
-      # Database and encryption keys. A named volume, so it survives redeploys and needs no chown.
+      # Database. A named volume, so it survives redeploys and needs no chown.
       - syzygy-data:/data
+      # Encryption keys, apart from the database: a copy of one volume alone cannot decrypt your sign-ins.
+      # Existing keys are moved here on the first start. Restoring a backup needs both volumes.
+      - syzygy-keys:/keys
       # Only needed for mirror jobs whose destination is "Server folder" (FTPS jobs need no volume).
       # Uncomment to use it; paths entered in the web UI must then be under /mirror, and the host folder
       # must be writable by the container's uid 1654. Existing setups that use Server folder jobs: keep this line.
       # - ${MIRROR_HOST_PATH:-./mirror}:/mirror
 
 volumes:
+  syzygy-keys:
   syzygy-data:

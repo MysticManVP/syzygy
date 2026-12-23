@@ -89,6 +89,9 @@ public static class Pure
             : b[0] == 0xfd && b[1] == 0x7a && b[2] == 0x11 && b[3] == 0x5c && b[4] == 0xa1 && b[5] == 0xe0;
     }
 
+    /// <summary>Plain http that is only private because Tailscale encrypts it (so never while Tailscale is off).</summary>
+    public static bool NeedsTailscale(Uri u) => u.Scheme == Uri.UriSchemeHttp && !u.IsLoopback && IsSafeServerUrl(u);
+
     /// <summary>Appends " (2)", " (3)"... before the extension until <paramref name="isTaken"/> is false.</summary>
     public static string UniqueName(string name, Func<string, bool> isTaken)
     {
@@ -162,6 +165,33 @@ public static class Pure
         await Task.WhenAll(Enumerable.Range(0, concurrency).Select(_ => Task.Run(Worker)));
         error?.Throw();
         ct.ThrowIfCancellationRequested();
+    }
+
+    /// <summary>
+    /// Stored as the version of a local file that was already there when its cloud item was first seen, so nobody knows which cloud
+    /// version it came from. It never equals a real version: such a file is compared with the cloud before anything is uploaded.
+    /// </summary>
+    public const string UnknownVersion = "?";
+
+    /// <summary>
+    /// The row to store when a cloud item's place on disk is already taken. Only a file that holds this item's own, unedited data
+    /// (<paramref name="refreshed"/>: a placeholder just reset to the current cloud version) may claim the current version.
+    /// </summary>
+    public static ItemRow Adopt(ItemRow row, bool refreshed) =>
+        row.IsFolder || row.IsNative || refreshed ? row : row with { Version = UnknownVersion };
+
+    /// <summary>True when both streams hold exactly the same bytes.</summary>
+    public static async Task<bool> SameContentAsync(Stream a, Stream b, CancellationToken ct)
+    {
+        var x = new byte[81920];
+        var y = new byte[81920];
+        while (true)
+        {
+            var n = await a.ReadAtLeastAsync(x, x.Length, throwOnEndOfStream: false, ct);
+            var m = await b.ReadAtLeastAsync(y, y.Length, throwOnEndOfStream: false, ct);
+            if (n != m || !x.AsSpan(0, n).SequenceEqual(y.AsSpan(0, m))) return false;
+            if (n < x.Length) return true;
+        }
     }
 
     /// <summary>What must happen locally to bring an existing item (or none) in line with the cloud's current row.</summary>

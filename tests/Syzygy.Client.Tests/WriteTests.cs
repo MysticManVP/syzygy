@@ -148,4 +148,50 @@ public class WriteTests
         Assert.True(idx.IsBlocked(child));
         Assert.False(idx.IsBlocked(move));
     }
+
+    [Fact]
+    public void FileThatWasAlreadyThere_NeverClaimsTheCloudVersion()
+    {
+        var row = new ItemRow("acc", "id", "root", @"A\a.txt", "a.txt", "v9", 5, false);
+        Assert.Equal(Pure.UnknownVersion, Pure.Adopt(row, refreshed: false).Version);
+        Assert.Equal("v9", Pure.Adopt(row, refreshed: true).Version);
+        var folder = row with { IsFolder = true, Version = null };
+        Assert.Equal(folder, Pure.Adopt(folder, refreshed: false));
+        var doc = row with { IsNative = true, Version = null };
+        Assert.Equal(doc, Pure.Adopt(doc, refreshed: false));
+        // the poller still sees it as different from the cloud
+        Assert.True(Pure.Plan(Pure.Adopt(row, false), row).HasFlag(Change.Content));
+    }
+
+    /// <summary>Returns the data in small pieces, like a network stream.</summary>
+    sealed class Trickle(byte[] data) : MemoryStream(data)
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> b, CancellationToken ct = default) => base.ReadAsync(b[..Math.Min(b.Length, 1000)], ct);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(81920)]
+    [InlineData(200000)]
+    public async Task SameContent_ComparesEveryByte(int size)
+    {
+        var a = new byte[size];
+        new Random(1).NextBytes(a);
+        Assert.True(await Pure.SameContentAsync(new MemoryStream(a), new Trickle(a), default));
+        Assert.False(await Pure.SameContentAsync(new MemoryStream(a), new Trickle([.. a, 1]), default));
+        Assert.False(await Pure.SameContentAsync(new MemoryStream([.. a, 1]), new Trickle(a), default));
+        if (size == 0) return;
+        var b = (byte[])a.Clone();
+        b[^1] ^= 1;
+        Assert.False(await Pure.SameContentAsync(new MemoryStream(a), new Trickle(b), default));
+    }
+
+    [Theory]
+    [InlineData("http://nas.tail1234.ts.net:8787", true)]
+    [InlineData("http://100.64.0.1:8787", true)]
+    [InlineData("https://nas.tail1234.ts.net", false)]
+    [InlineData("http://localhost:8787", false)]
+    [InlineData("http://192.168.1.20:8787", false)]
+    public void PlainHttpToTheTailnetNeedsTailscale(string url, bool needed) => Assert.Equal(needed, Pure.NeedsTailscale(new Uri(url)));
 }

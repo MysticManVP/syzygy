@@ -99,8 +99,12 @@ internal sealed class ApiClient(HttpClient http, IAccessTokenSource tokens)
     {
         if (resp.IsSuccessStatusCode) return;
         var body = await ReadErrorBodyAsync(resp, ct);
-        throw new HttpRequestException($"{(int)resp.StatusCode} {resp.RequestMessage?.Method} {resp.RequestMessage?.RequestUri?.AbsolutePath}: {body}", null, resp.StatusCode);
+        throw new HttpRequestException($"{(int)resp.StatusCode} {resp.RequestMessage?.Method} {Describe(resp.RequestMessage?.RequestUri)}: {body}", null, resp.StatusCode);
     }
+
+    /// <summary>For error messages (they get logged). Upload and download links outside the APIs can carry their secret in the path, so only the host is named.</summary>
+    public static string Describe(Uri? u) =>
+        u is null ? "" : u.Host.Equals("graph.microsoft.com", StringComparison.OrdinalIgnoreCase) || u.Host.EndsWith(".googleapis.com", StringComparison.OrdinalIgnoreCase) ? u.AbsolutePath : u.Host;
 
     public static HttpRequestMessage Json(HttpMethod method, string url, object body) =>
         new(method, url) { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };

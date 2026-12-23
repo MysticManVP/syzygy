@@ -287,6 +287,15 @@ public sealed class WriteSync(SyncEngine engine, AccountSync acct)
         // A delete that arrives for a renamed-away temp copy while the item itself lives on at its own path (atomic save): not a real delete.
         if (!row.RelPath.Equals(op.RelPath, StringComparison.OrdinalIgnoreCase)
             && Cf.ReadIdentity(Full(row.RelPath)) is { } id && id.AccountId == Info.Id && id.CloudId == row.CloudId) return null;
+        // Windows reports a delete before it is finished. If the item is still here after a while, the delete failed: keep the cloud copy.
+        if (row.RelPath.Equals(op.RelPath, StringComparison.OrdinalIgnoreCase)
+            && Cf.ReadIdentity(Full(row.RelPath)) is { } still && still.AccountId == Info.Id && still.CloudId == row.CloudId)
+        {
+            op.BusySince ??= DateTime.UtcNow;
+            if (DateTime.UtcNow - op.BusySince < WriteRules.DeleteGrace) return WriteRules.BusyRetry;
+            Log.Warn($"{Label}: '{row.LocalName}' was not deleted here, so it stays in the cloud");
+            return null;
+        }
         try { await acct.Drive.DeleteAsync(row.CloudId, _ct); }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound) { } // already gone
         acct.RemoveRow(row.CloudId);
@@ -411,7 +420,21 @@ public sealed class WriteSync(SyncEngine engine, AccountSync acct)
         var name = Path.GetFileName(rel);
         ItemRow saved;
 
-        if (op.Uploaded is { } up && up.Size == size && up.Mtime == mtime) saved = up.Row; // upload done earlier, only finalizing failed
+        // Never upload over a cloud file that this local file is not known to come from: same bytes = just link them, else keep both.
+        CloudItem? same = null;
+        if (target is { Version: Pure.UnknownVersion } && op.Uploaded is null)
+        {
+            try { same = await SameAsCloudAsync(target, full, size); }
+            catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+            {
+                QueueUpload(rel, TimeSpan.Zero, target.CloudId, asNew: true); // the cloud item is gone: recreate it from the local file
+                return null;
+            }
+            if (same is null) { KeepBoth(rel, full); return null; }
+        }
+
+        if (same is not null) saved = target! with { Version = same.Version, Size = same.Size };
+        else if (op.Uploaded is { } up && up.Size == size && up.Mtime == mtime) saved = up.Row; // upload done earlier, only finalizing failed
         else
         {
             CloudItem item;
@@ -469,7 +492,7 @@ public sealed class WriteSync(SyncEngine engine, AccountSync acct)
         if (ph && !revert) Cf.SetInSync(full, !changed);
         else Cf.ConvertToPlaceholder(full, Info.Id, saved.CloudId, inSync: !changed);
         op.Uploaded = null;
-        Log.Activity($"Uploaded {Path.GetFileName(rel)}");
+        Log.Activity($"{(same is null ? "Uploaded" : "Already up to date:")} {Path.GetFileName(rel)}");
 
         if (stray is { } s && s.AccountId != Info.Id) engine.FindAccount(s.AccountId)?.Write.QueueDelete(s.CloudId, rel); // moved here from another account
         if (op.AsNew && op.CloudId is not null && op.CloudId != saved.CloudId) acct.RemoveRow(op.CloudId);
@@ -495,6 +518,17 @@ public sealed class WriteSync(SyncEngine engine, AccountSync acct)
     /// The cloud copy changed since our version: keep the local file as "name (PC conflict).ext" (uploaded as a new item by a
     /// normal upload op) and let the next poll, forced to a full listing, put the cloud version back at the original path.
     /// </summary>
+    /// <summary>The cloud item when its bytes equal the local file's, else null.</summary>
+    async Task<CloudItem?> SameAsCloudAsync(ItemRow target, string full, long size)
+    {
+        // Listed before the download: if the file changes in between, the next poll still sees a newer version.
+        var item = (await acct.Drive.ListChildrenAsync(target.ParentId!, _ct)).FirstOrDefault(i => i.Id == target.CloudId);
+        if (item?.Version is null || item.Size != size) return null;
+        await using var local = OpenForUpload(full);
+        await using var cloud = await acct.Drive.DownloadAsync(target.CloudId, 0, null, _ct);
+        return await Pure.SameContentAsync(local, cloud, _ct) ? item : null;
+    }
+
     void KeepBoth(string rel, string full)
     {
         var dirRel = WriteRules.ParentRel(rel);
